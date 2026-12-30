@@ -1,4 +1,10 @@
+<img src="docs/launcher-icon.png" alt="XCOM 2 performance launcher icon" width="96" align="right">
+
 # XCOM 2 Mac Performance Launcher
+
+**[Download for Mac · 0.1 beta](https://github.com/ErikVeland/XCOM-2-Mac-Performance-Launcher/releases/download/v0.1-beta/XCOM-2-Mac-Performance-Launcher.zip)** · [Release notes and checksum](https://github.com/ErikVeland/XCOM-2-Mac-Performance-Launcher/releases/tag/v0.1-beta)
+
+Universal · Signed and notarised · 1.6 MB
 Independent beta benchmark launcher for the Feral macOS version of XCOM 2: War of the Chosen. It is not an official Firaxis, 2K or Feral product.
 
 ## Requirements
