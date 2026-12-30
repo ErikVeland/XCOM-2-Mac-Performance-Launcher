@@ -1,30 +1,46 @@
-<img src="docs/launcher-icon.png" alt="XCOM 2 performance launcher icon" width="96" align="right">
+<img src="docs/launcher-icon.png" alt="XCOM 2 performance launcher shield icon" width="96" align="right">
 
 # XCOM 2 Mac Performance Launcher
 
-**[Download for Mac · 0.1 beta](https://github.com/ErikVeland/XCOM-2-Mac-Performance-Launcher/releases/download/v0.1-beta/XCOM-2-Mac-Performance-Launcher.zip)** · [Release notes and checksum](https://github.com/ErikVeland/XCOM-2-Mac-Performance-Launcher/releases/tag/v0.1-beta)
+Independent Mac launcher for the Feral version of XCOM 2: War of the Chosen.
 
-Universal · Signed and notarised · 1.6 MB
-Independent beta benchmark launcher for the Feral macOS version of XCOM 2: War of the Chosen. It is not an official Firaxis, 2K or Feral product.
+[**Download 0.2 beta for Mac**](https://github.com/ErikVeland/XCOM-2-Mac-Performance-Launcher/releases/download/v0.2-beta/XCOM-2-Mac-Performance-Launcher.zip) · [Release notes](https://github.com/ErikVeland/XCOM-2-Mac-Performance-Launcher/releases/tag/v0.2-beta)
+
+Developer ID signed, notarized and stapled. The older 0.1 beta has a known linked support-folder failure; use 0.2 instead.
+
+## Play
+
+Open the launcher and select **Play XCOM 2**. Three profiles are available. Stock uses the original executable and renderer. Optimised Intel applies the verified 31-byte RequestResources loading patch. Optimised Metal adds the source-backed allocator, mod-folder listing, localisation lookup, read-ahead/direct reads and Feral Metal pipeline stability hooks, and selects Feral’s own Metal renderer on eligible Apple-silicon Macs. Optimised Metal is the default after verifying the exact supported original game executable and sealed accelerator; unsupported Macs fall back to Optimised Intel. A manual profile choice is remembered. This is still the Intel game through Rosetta, not native engine or MetalFX. The Metal setting is changed only in the private copy and restored when the game closes; it is never applied to the original installation. The launcher detects your legitimate game and Feral save location, including linked application-support directories. Settings lets you choose other locations.
+
+The first launch creates a private persistent play profile with copies of your existing campaign saves, settings and mod references. All three game profiles share the same private progress and retain it between sessions. Your original Steam installation and original saves are untouched. Mod files remain in your own Steam library. The profile starts as a snapshot of the original settings; later original-game changes are not automatically merged. The launcher opens the profile and log locations in Finder. To play the original game and its separate progress, open Steam normally.
+
+**Show Metal HUD** is optional and off by default. In Optimised Metal only, it enables Apple’s [Metal Performance HUD](https://developer.apple.com/videos/play/tech-talks/110339/) for the launched game process. The overlay provides real-time graphics information; the launcher does not turn on system-wide HUD settings or extra logging. Benchmark remains HUD-free for a matched comparison.
+
+## Mod Manager
+
+The organiser reads local and Steam Workshop `.XComMod` descriptors and the original ordered active mod list. Use Current installed mods to restore that order, Vanilla / No Mods to disable the list, or duplicate a preset to rename, enable, disable, search and reorder it. Missing or duplicate descriptors are identified; dependency and conflict facts are not guessed. Existing campaigns may not load with a different list, so changing the active list requires confirmation. The launcher only changes `XComModOptions.ini` in its own private Play copy; original saves, mods, subscriptions and configuration are never modified. Named presets stay local in launcher preferences. Both benchmark copies use the same immutable ordered preset. The selected benchmark save may require the original mod set.
+
+Skip intro videos is on by default and remembers your preference. It uses the startup-only `-nostartupmovies` option; it does not use `-nomovies` or disable mission cinematics. Turning it off strips that inherited startup flag from the private copied Feral command-line preference only, leaving unrelated options unchanged. Both benchmark runs use the same option.
+
+## Benchmark
+
+Benchmark is an optional second workflow, not a requirement to play. Choose Stock versus Optimised Intel or, on eligible Macs, Optimised Metal. It prepares two single-use isolated copies from the same original non-Ironman save, configuration, mod list and shader cache. Follow the guided menu/tactical timing prompts and repeat in reversed order. Engine map and loading-movie markers are shown separately when unambiguous. Manual times include reaction and task-switch latency; FPS is unavailable in this matched comparison. Save an optional report locally and remove only the benchmark copies. Persistent Play saves are not touched by benchmark cleanup.
 
 ## Requirements
-- macOS 14 or later, Apple silicon (Rosetta installed) or an Intel Mac
-- Legitimate local Steam installation of **Feral WOTC 1.3.2, Steam build 5185290**. The executable must match SHA-256 `850bd43e4cc3b6ef88ecde7ab7e2d80e87023bf3485d8beedad97a65654f9ef3`.
-- Steam must be available with your own game entitlement; authentication is unchanged.
-- A non-Ironman campaign save. The app normally selects your second newest save; choose another if desired.
-- A local APFS test directory outside the game and Steam data, with at least 150 GiB free for the conservative first beta staging guard, plus 40 GiB internal free.
 
-## Run a benchmark
-Open the launcher, confirm the detected Steam installation or choose it, select the save and a test folder, and prepare. Two single-use private copies have identical game data references, configurations, shader cache, saves and mod links. Only one local executable receives the hash-pinned 31-byte RequestResources patch. The stock and patched executables are not distributed. The original local game and saves remain untouched. No background apps or system processes are killed.
+- macOS 14 or later; Apple silicon with Rosetta or Intel
+- Legitimate Feral WOTC 1.3.2 (Steam build 5185290) with exact executable SHA-256 `850bd43e4cc3b6ef88ecde7ab7e2d80e87023bf3485d8beedad97a65654f9ef3`
+- Steam ownership and authentication are unchanged
+- New Play profiles require a writable local APFS location with at least 20 GiB free or the full logical copy size plus 10 GiB, whichever is greater, and 40 GiB internal. The game data stays linked read-only; only app bundles and support data are copied. New Benchmark copies still require at least 150 GiB and 40 GiB internal. Use existing profile chooses and verifies a matching private Play profile without restaging; the selected location is remembered.
 
-Start the first test, mark the main menu when responsive, select your chosen save, start tactical timing and mark once soldiers are controllable. Quit normally. Repeat for the second profile. The app displays absolute timings, seconds and percentage differences, and actual engine-reported map/movie duration where the log has an unambiguous marker. Manual timings include task switching and reaction delay. FPS is unavailable for this matched pair. Both profiles start with an identical copied shader cache, but OS cache temperature cannot be controlled. Repeat with reversed order before drawing conclusions.
+The launcher is native universal macOS software. XCOM 2 itself remains Intel and runs via Rosetta on Apple silicon. It is an independent project, not an official Feral, Firaxis or 2K release. No repeatable performance gain has been established yet.
 
-Save a report locally, then remove private test copies if desired. There is no telemetry, network submission, account creation or remote game asset download. Reports do not include usernames, campaign names, local file paths or mod identities. Original title art and game icon are displayed only at runtime if they are present in the selected local game installation; no game art, audio, game files, mods or campaign data are bundled. The fallback app icon is original vector art.
+## Privacy and data
+
+No game executables, audio, game assets, mods, saves or user configurations are included in the download. The launcher displays original game art and icon only when locally available from your installed copy; its bundled Finder icon is original artwork. No telemetry or network submission. Optional benchmark reports omit local paths, mod identities and campaign name. The game uses Steam normally. No unrelated app or system process is stopped by the launcher.
 
 ## Build
-Use Xcode command-line tools on a Mac. Under a managed build lease run `./build.sh`, or supply dedicated local output directories as `BUILD_EXPORT`, `BUILD_SCRATCH` and `BUILD_RECEIPTS`. Produces a universal Intel/ARM64 launcher with built-in focused tests. The game itself remains Intel. No Xcode or Python is required for the distributed app. Developer ID signing and notarisation are separate distribution steps.
 
-## Scope
-The patch is experimental. It changes only a verified performance routine; it does not bypass Steam, DRM, account requirements or ownership. Compatibility is intentionally restricted to the exact verified executable. Earlier local testing did not establish a repeatable general loading or FPS improvement. This beta enables testers to collect like-for-like evidence; it is not a native game-engine port.
+On macOS with Xcode command line tools, run `./build.sh` with dedicated `BUILD_EXPORT`, `BUILD_SCRATCH` and `BUILD_RECEIPTS` directories, or inside the managed build lease. The accelerator uses Microsoft/Daan Leijen mimalloc 2.2.4 under MIT; for source builds supply the upstream archive (https://github.com/microsoft/mimalloc/archive/refs/tags/v2.2.4.tar.gz) as `MIMALLOC_ARCHIVE`. Its exact SHA-256 is `754a98de5e2912fddbeaf24830f982b4540992f1bab4a0a8796ee118e0752bda`. The accelerator is compiled from the included five-part source subset; unsupported experimental hooks are not present. There is no Xcode or Python requirement for users of the distributed app. Developer ID signing and notarisation are separate release steps. Original launcher source is MIT licensed; all third-party game content remains the property of its rights holders.
 
-MIT-licensed original launcher code. All third-party game content remains the property of its respective rights holders.
+The five-part Metal profile was previously exercised on the exact supported resource-patched Feral binary. The public source-backed build is a new compile of the narrowed owned source, not byte-identical to that earlier private binary. Only the selected five hooks are enabled; no text, wait, overlap, trace, pass timing, menu, frame pacing or shader export mode is present. No additional garbage-collection change is applied. A real Apple-silicon playtest of build 4 reached the game with all five hooks active and tactical loading confirmed. The tester reported smooth gameplay; no matched baseline or measured frame-rate comparison has been established.

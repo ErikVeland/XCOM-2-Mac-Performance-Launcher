@@ -24,19 +24,21 @@ func hashFile(_ url:URL)throws->String {
     return h.finalize().map{String(format:"%02x",$0)}.joined()
 }
 func beneath(_ path:URL,_ root:URL)->Bool {
-    let p=path.standardizedFileURL.path,r=root.standardizedFileURL.path
+    let p=canonicalPath(path),r=canonicalPath(root)
     return p==r || p.hasPrefix(r+"/")
 }
 func directory(_ p:URL)throws {
-    let values=try p.resourceValues(forKeys:[.isDirectoryKey,.isSymbolicLinkKey])
-    guard values.isDirectory==true,values.isSymbolicLink != true,p.standardizedFileURL.path==p.resolvingSymlinksInPath().standardizedFileURL.path else {try fail("Missing or unsupported symbolic-link directory: "+p.lastPathComponent)}
+    let physical=URL(fileURLWithPath:canonicalPath(p),isDirectory:true)
+    let values=try physical.resourceValues(forKeys:[.isDirectoryKey,.isSymbolicLinkKey])
+    guard values.isDirectory==true,values.isSymbolicLink != true else {try fail("Missing or unsupported symbolic-link directory: "+p.lastPathComponent)}
 }
 func file(_ p:URL)throws {
     let values=try p.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey])
     guard values.isRegularFile==true,values.isSymbolicLink != true else{try fail("Missing regular file: "+p.lastPathComponent)}
 }
 func path(_ u:URL,_ rel:String)->URL {u.appendingPathComponent(rel)}
-func defaultSupport()->URL {path(fm.homeDirectoryForCurrentUser,gameSupportRelative)}
+func canonicalURL(_ u:URL)->URL {URL(fileURLWithPath:canonicalPath(u),isDirectory:true)}
+func defaultSupport()->URL {canonicalURL(path(fm.homeDirectoryForCurrentUser,gameSupportRelative))}
 func steamHome()->URL {path(fm.homeDirectoryForCurrentUser,"Library/Application Support/Steam")}
 func steamLibraries()->[URL] {
     var values=[steamHome()]
@@ -53,7 +55,14 @@ func steamLibraries()->[URL] {
 }
 func discoverGame()->URL? {
     let candidates=steamLibraries().map{path($0,"steamapps/common/XCOM 2/XCOM 2 WotC.app")}
-    return candidates.first{fm.fileExists(atPath:path($0,binaryRelative).path)}
+    return candidates.first{fm.fileExists(atPath:path($0,binaryRelative).path)}.map{canonicalURL($0)}
+}
+func storedGameOrDiscover()->URL? {
+    if let saved=UserDefaults.standard.string(forKey:"selectedGamePath") {
+        let url=URL(fileURLWithPath:saved,isDirectory:true)
+        if fm.fileExists(atPath:path(url,binaryRelative).path){return canonicalURL(url)}
+    }
+    return discoverGame()
 }
 func sourceSaves(_ support:URL)->[URL] {
     let folder=path(support,campaignRelative+"/SaveData")
@@ -171,6 +180,9 @@ func canaryProbe(home:URL,tmp:URL,canary:URL)throws {
 }
 
 struct Inputs {
+    func canonicalised()->Inputs {
+        Inputs(game:canonicalURL(game),support:canonicalURL(support),save:URL(fileURLWithPath:canonicalPath(save)),destination:canonicalURL(destination))
+    }
     var game:URL
     var support:URL
     var save:URL
@@ -219,7 +231,13 @@ struct Session {
     let trials:[String:Trial]
     let canary:URL
     let mods:Int
+    let modDigest:String
+    let skipIntro:Bool
     let saveHash:String
+}
+func benchmarkSpaceAccepted(available:UInt64,boot:UInt64,estimated:UInt64)->Bool {
+    let (required,overflow)=estimated.addingReportingOverflow(10*gib)
+    return !overflow && boot>=40*gib && available>=minimumScratch && available>=required
 }
 enum BenchmarkEngine {
     static func storage(_ destination:URL)throws->UInt64 {
@@ -232,9 +250,12 @@ enum BenchmarkEngine {
         let available=try storage(destination)
         let boot=(try URL(fileURLWithPath:"/").resourceValues(forKeys:[.volumeAvailableCapacityKey]).volumeAvailableCapacity) ?? 0
         guard UInt64(max(0,boot))>=40*gib else{try fail("At least 40 GiB internal free space is required.")}
-        guard available>=minimumScratch,available>=estimated+10*gib else{try fail(String(format:"Benchmark requires at least 150 GiB free on the destination volume. %.1f GiB currently available.",Double(available)/Double(gib)))}
+        guard benchmarkSpaceAccepted(available:available,boot:UInt64(max(0,boot)),estimated:estimated) else{try fail(String(format:"Benchmark requires at least 150 GiB free on the destination volume. %.1f GiB currently available.",Double(available)/Double(gib)))}
     }
-    static func prepare(_ i:Inputs,cancel:CancellationFlag,allocated:@escaping(URL)->Void,progress:@escaping(String)->Void)throws->Session {
+    static func prepare(_ raw:Inputs,compare:GameProfile,mods:ModSelection,skipIntro:Bool,cancel:CancellationFlag,allocated:@escaping(URL)->Void,progress:@escaping(String)->Void)throws->Session {
+        let i=raw.canonicalised()
+        guard compare != .stock else{try fail("Choose an optimised comparison profile.")}
+        if compare == .metal{_=try MetalAccelerator.require()}
         try cancel.check();try ensureGameClosed()
         try directory(i.game);try directory(i.gameRoot);try directory(i.support);try directory(i.destination);try directory(i.data)
         try file(i.binary);try file(i.save)
@@ -243,6 +264,8 @@ enum BenchmarkEngine {
         let workshops=libraries.map{path($0,"steamapps/workshop/content/268500")}
         let protected=[i.gameRoot,i.support,defaultSupport(),path(steamHome(),"userdata")]+workshops+[path(fm.homeDirectoryForCurrentUser,"Library/Preferences/com.feralinteractive.xcom2.plist"),path(fm.homeDirectoryForCurrentUser,"Library/Preferences/com.feralinteractive.xcom2")]
         guard !([steamHome()]+libraries.map{path($0,"steamapps")}+protected).contains(where:{beneath(i.destination,$0)}) else{try fail("Choose a benchmark destination outside the original game and Steam data.")}
+        let inventory=try ModInventory.read(game:i.game,support:i.support)
+        guard inventory.missing(mods.ids).isEmpty else{try fail("Selected mod preset includes missing or ambiguous installed mods.")}
         try checkSpace(i.destination)
         progress("Verifying the installed executable and selected save…")
         let original=try Data(contentsOf:i.binary)
@@ -260,7 +283,7 @@ enum BenchmarkEngine {
         try Data("XCOM2Benchmark portable beta\n".utf8).write(to:path(root,"owner"),options:.withoutOverwriting)
         allocated(root)
         var trials=[String:Trial]()
-        for name in ["Stock","Optimised"] {
+        for name in [GameProfile.stock.rawValue,compare.rawValue] {
             try cancel.check()
             progress("Preparing "+name+" private copy. This may take several minutes…")
             let dir=path(root,name);try fm.createDirectory(at:dir,withIntermediateDirectories:false)
@@ -273,7 +296,7 @@ enum BenchmarkEngine {
             try wait("/bin/cp",["-cRP",i.support.path,support.path])
             try cancel.check()
             try fm.createSymbolicLink(at:path(dir,"XCOM2Data"),withDestinationURL:i.data)
-            if name=="Optimised" {
+            if name != GameProfile.stock.rawValue {
                 let exe=path(app,binaryRelative)
                 let mode=try fm.attributesOfItem(atPath:exe.path)[.posixPermissions]
                 try fm.removeItem(at:exe) // new copied executable only
@@ -281,27 +304,29 @@ enum BenchmarkEngine {
                 if let mode{try fm.setAttributes([.posixPermissions:mode],ofItemAtPath:exe.path)}
             }
             var expectedApp=sourceApp
-            if name=="Optimised",let item=sourceApp[binaryRelative]{
+            if name != GameProfile.stock.rawValue,let item=sourceApp[binaryRelative]{
                 expectedApp[binaryRelative]=Record(kind:item.kind,content:verifiedPatched,bytes:item.bytes,mode:item.mode)
             }
             let gotApp=try tree(app,allowedLinks:[dir,i.gameRoot])
             let gotHome=try tree(support,allowedLinks:workshops+[i.gameRoot])
             guard gotApp==expectedApp,gotHome==sourceHome else{try fail("The copied game or configuration differs from the common snapshot. No benchmark launched.")}
+            try applyPrivateMods(mods,home:home)
+            try applyPrivateStartupOption(home:home,skip:skipIntro)
             let relocatedSave=path(support,campaignRelative+"/SaveData/"+i.save.lastPathComponent)
             guard try hashFile(relocatedSave)==saveHash else{try fail("The selected save changed during preparation.")}
             let policy=path(dir,"sandbox.sb")
-            let other=path(root,name=="Stock" ? "Optimised":"Stock")
+            let other=path(root,name==GameProfile.stock.rawValue ? compare.rawValue:GameProfile.stock.rawValue)
             let deny=protected+[other,canary,path(root,"owner"),policy]
             try sandboxPolicy(deny:deny,canary:canary).write(to:policy,atomically:false,encoding:.utf8)
             let logs=path(support,campaignRelative+"/Logs/Launch.log")
-            let combined=Dictionary(uniqueKeysWithValues:gotApp.map{("app/"+$0.key,$0.value)}+gotHome.map{("home/"+$0.key,$0.value)})
-            trials[name]=Trial(name:name,directory:dir,app:app,home:home,tmp:tmp,policy:policy,policyHash:try hashFile(policy),logs:logs,executableHash:name=="Stock" ? verifiedOriginal:verifiedPatched,manifest:combined)
+            if name==GameProfile.metal.rawValue {try applyMetalInCopy(support)}
+            let verifiedHome=try tree(support,allowedLinks:workshops+[i.gameRoot])
+            let combined=Dictionary(uniqueKeysWithValues:gotApp.map{("app/"+$0.key,$0.value)}+verifiedHome.map{("home/"+$0.key,$0.value)})
+            trials[name]=Trial(name:name,directory:dir,app:app,home:home,tmp:tmp,policy:policy,policyHash:try hashFile(policy),logs:logs,executableHash:name==GameProfile.stock.rawValue ? verifiedOriginal:verifiedPatched,manifest:combined)
         }
         try cancel.check()
         guard try hashFile(i.binary)==verifiedOriginal else{try fail("Original executable changed during staging.")}
-        let modPath=path(i.support,campaignRelative+"/Config/XComModOptions.ini")
-        let mods=((try? String(contentsOf:modPath,encoding:.utf8)) ?? "").components(separatedBy:.newlines).filter{$0.lowercased().hasPrefix("activemods=")}.count
-        return Session(directory:root,inputs:i,trials:trials,canary:canary,mods:mods,saveHash:saveHash)
+        return Session(directory:root,inputs:i,trials:trials,canary:canary,mods:mods.ids.count,modDigest:mods.digest,skipIntro:skipIntro,saveHash:saveHash)
     }
     static func launch(_ s:Session,_ name:String,cancel:CancellationFlag)throws->RunningTrial {
         try cancel.check();let lease=try GameLease();try ensureGameClosed()
@@ -311,6 +336,8 @@ enum BenchmarkEngine {
         let save=path(trial.home,gameSupportRelative+"/"+campaignRelative+"/SaveData/"+s.inputs.save.lastPathComponent)
         guard try hashFile(save)==s.saveHash else{try fail("Copied benchmark save changed.")}
         let support=path(trial.home,gameSupportRelative)
+        let modSelection=ModSelection(ids:try ModConfig(Data(contentsOf:path(support,modConfigRelative))).ids)
+        guard modSelection.digest==s.modDigest else{try fail("The immutable benchmark mod preset changed before launch.")}
         let libraries=Array(Set(steamLibraries()+[s.inputs.library]))
         let homeTree=try tree(support,allowedLinks:libraries.map{path($0,"steamapps/workshop/content/268500")}+[s.inputs.gameRoot])
         let appTree=try tree(trial.app,allowedLinks:[trial.directory,s.inputs.gameRoot])
@@ -332,7 +359,15 @@ enum BenchmarkEngine {
         try Data().write(to:gameLog,options:.withoutOverwriting)
         let output=try FileHandle(forWritingTo:gameLog)
         try cancel.check()
-        let p=try process("/usr/bin/sandbox-exec",["-f",trial.policy.path,path(trial.app,binaryRelative).path],env:env,working:trial.directory,output:output)
+        var command=[path(trial.app,binaryRelative).path]
+        if name==GameProfile.metal.rawValue {
+            let accelerator=try MetalAccelerator.require()
+            let metalLogs=path(trial.directory,"MetalLogs")
+            try fm.createDirectory(at:metalLogs,withIntermediateDirectories:false)
+            command=try accelerator.command(executable:path(trial.app,binaryRelative),logDirectory:metalLogs)
+        }
+        command += startupArguments(s.skipIntro)
+        let p=try process("/usr/bin/sandbox-exec",["-f",trial.policy.path]+command,env:env,working:trial.directory,output:output)
         try output.close()
         return RunningTrial(process:p,lease:lease)
     }
@@ -341,7 +376,7 @@ enum BenchmarkEngine {
         try ensureGameClosed()
         try directory(root)
         let prefix="XCOM2Benchmark-"
-        guard root.deletingLastPathComponent().standardizedFileURL.path==destination.standardizedFileURL.path,
+        guard canonicalPath(root.deletingLastPathComponent())==canonicalPath(destination),
               root.lastPathComponent.hasPrefix(prefix),
               UUID(uuidString:String(root.lastPathComponent.dropFirst(prefix.count))) != nil else{try fail("Cannot establish ownership of these files.")}
         let owner=path(root,"owner");try file(owner)
