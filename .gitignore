@@ -1,0 +1,10 @@
+.DS_Store
+*.app
+*.zip
+*.dmg
+*.pkg
+*.xcarchive
+*.log
+*.json
+.build/
+DerivedData/
