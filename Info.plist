@@ -1,15 +1,28 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>CFBundleExecutable</key><string>XCOM2PerformanceLauncher</string>
-<key>CFBundleIdentifier</key><string>org.xcom2performance.launcher</string>
-<key>CFBundleName</key><string>XCOM 2 Performance Launcher</string>
-<key>CFBundleDisplayName</key><string>XCOM 2 Performance Launcher</string>
-<key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>5</string>
-<key>CFBundleShortVersionString</key><string>0.2</string>
-<key>CFBundleIconFile</key><string>LauncherIcon</string>
-<key>LSMinimumSystemVersion</key><string>14.0</string>
-<key>NSHighResolutionCapable</key><true/>
-<key>NSPrincipalClass</key><string>NSApplication</string>
-</dict></plist>
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>XCOM 2 Performance Launcher</string>
+	<key>CFBundleExecutable</key>
+	<string>XCOM2PerformanceLauncher</string>
+	<key>CFBundleIconFile</key>
+	<string>LauncherIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>org.xcom2performance.launcher</string>
+	<key>CFBundleName</key>
+	<string>XCOM 2 Performance Launcher</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.3</string>
+	<key>CFBundleVersion</key>
+	<string>23</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+</dict>
+</plist>

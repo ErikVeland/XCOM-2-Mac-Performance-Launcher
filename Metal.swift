@@ -60,9 +60,9 @@ func renderPreference(_ input:Data,target:MetalSetting)throws->Data {
 struct MetalAccelerator {
     static let parts="alloc,find,loc,read,metal"
     let library:URL
-    static func require()throws->MetalAccelerator {
+    static func require(bundle:Bundle = .main)throws->MetalAccelerator {
         #if arch(arm64)
-        guard let framework=Bundle.main.privateFrameworksURL,let seal=Bundle.main.url(forResource:"MetalAccelerator",withExtension:"sha256") else{try fail("This build does not contain the source-backed Metal accelerator.")}
+        guard let framework=bundle.privateFrameworksURL,let seal=bundle.url(forResource:"MetalAccelerator",withExtension:"sha256") else{try fail("This build does not contain the source-backed Metal accelerator.")}
         let lib=path(framework,"XCOM2MetalAccelerator.dylib")
         try file(lib);try file(seal)
         let expected=try String(contentsOf:seal,encoding:.utf8).trimmingCharacters(in:.whitespacesAndNewlines)

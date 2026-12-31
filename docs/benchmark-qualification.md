@@ -1,0 +1,7 @@
+# Automatic benchmark qualification
+
+The launcher validates the exact supported local Feral executable and uses original engine callbacks in separate private benchmark copies. An explicitly selected non-Ironman tactical save is hashed and checked against the actual native save row and original read callback. No global keyboard or mouse input is generated. The native game-thread tick calls the original tick first, waits for tactical finish/HUD and loading movie completion, then requests normal exit through the original non-forced engine route. A matched comparison requires ordered exact events, original log closure, observer shutdown, normal status zero and matching map identity in both runs. The game and original saves are unchanged.
+
+Static proof tools in this repository check the supported executable, original function ranges, tick slot and non-forced exit call. Native self-tests use independent synthetic event traces, not substitute gameplay. The release candidate was compared with a real installed game and 221 enabled mods; see the README for measured results. No FPS, display latency, power or Game Mode benchmark claim is made.
+
+The game executable, assets, saves, audio, mod packages, user configuration, raw traces and private reverse-engineering tooling are not distributed. The benchmark adapter is independent launcher source and verifies supported code identities at runtime.

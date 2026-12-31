@@ -178,11 +178,11 @@ enum PlayEngine {
         }
         _=try tree(path(p.home,gameSupportRelative),allowedLinks:allowedLinks(p.inputs),hashFiles:false)
     }
-    static func isolation(_ p:PlayProfile,verifyOnly:Bool=false)throws->(URL,[String:String]) {
+    static func isolation(_ p:PlayProfile,verifyOnly:Bool=false,extraProtection:[URL]=[])throws->(URL,[String:String]) {
         try verifyProfile(p)
         let policy=path(p.root,"launch-sandbox-"+UUID().uuidString+".sb")
         // The copied Home and Tmp are writable; both copied executables and all original user/game paths are read-only.
-        let protections=protectedPaths(p)+[policy]
+        let protections=protectedPaths(p)+[policy]+extraProtection
         let data=try sandboxPolicy(deny:protections,canary:p.canary)
         try Data(data.utf8).write(to:policy,options:.withoutOverwriting)
         guard try hashFile(policy)==hash(Data(data.utf8)) else{try fail("Isolation policy hash changed.")}
@@ -193,7 +193,7 @@ enum PlayEngine {
         if verifyOnly{try fm.removeItem(at:policy)}
         return (policy,env)
     }
-    static func launch(_ raw:PlayInputs,choice:GameProfile,mods:ModSelection,expectedPrior:ModSelection,skipIntro:Bool,showMetalHUD:Bool,cancel:CancellationFlag,progress:@escaping(String)->Void)throws->(PlayProfile,RunningTrial,URL,RendererSession) {
+    static func launch(_ raw:PlayInputs,choice:GameProfile,mods:ModSelection,expectedPrior:ModSelection,skipIntro:Bool,showMetalHUD:Bool,preferGameMode:Bool,display:Int?,cancel:CancellationFlag,progress:@escaping(String)->Void)throws->(PlayProfile,RunningTrial,URL,RendererSession,DisplaySession) {
         let lease=try GameLease()
         let accelerator = choice == .metal ? try MetalAccelerator.require() : nil
         let inventory=try ModInventory.read(game:raw.game,support:raw.support)
@@ -201,34 +201,54 @@ enum PlayEngine {
         let p=try stage(raw,cancel:cancel,progress:progress)
         let renderer=RendererSession(marker:path(p.root,"renderer-session.json"),preferences:path(p.home,gameSupportRelative+"/Preferences Data"))
         try renderer.settle()
+        let displaySession=DisplaySession(marker:path(p.root,"display-session.json"),home:p.home)
+        try displaySession.settle()
         try verifyProfile(p)
         let current=try ModConfig(Data(contentsOf:path(p.home,gameSupportRelative+"/"+modConfigRelative))).ids
         guard current==expectedPrior.ids || current==mods.ids else{try fail("The private mod selection changed before launch. Review your preset and try again.")}
         try applyPrivateMods(mods,home:p.home)
         try applyPrivateStartupOption(home:p.home,skip:skipIntro)
         progress("Verifying game integrity and private-save isolation…")
-        let (policy,env)=try isolation(p)
+        let useSession=choice == .metal && preferGameMode && supportsGameModeSession()
+        let sessionDir=useSession ? try createSessionDirectory(p):nil
+        let (policy,env)=try isolation(p,extraProtection:sessionDir.map(sessionProtections) ?? [])
         try cancel.check();try ensureGameClosed()
         let log=path(p.root,"game-"+UUID().uuidString+".log")
         try Data().write(to:log,options:.withoutOverwriting)
         let handle=try FileHandle(forWritingTo:log)
         let app=choice == .stock ? p.stock:p.optimised
         var command=[path(app,binaryRelative).path]
+        var metalDir:URL?
+        do {
+        try displaySession.enable(display)
         if let accelerator {
             let metalLogs=path(p.root,"Metal-"+UUID().uuidString)
             try fm.createDirectory(at:metalLogs,withIntermediateDirectories:false)
+            metalDir=metalLogs
             try renderer.enable()
             command=try accelerator.command(executable:path(app,binaryRelative),logDirectory:metalLogs)
         }
         command += startupArguments(skipIntro)
-        do {
             try cancel.check()
+            if let sessionDir,let metalDir {
+                let request=try makeGameSessionRequest(p,directory:sessionDir,policy:policy,log:log,metalLog:metalDir,skipIntro:skipIntro,showHUD:showMetalHUD)
+                guard let helper=Bundle.main.executableURL else{try fail("Launcher session monitor unavailable.")}
+                // The monitor runs with the launcher’s real home; the LS entry sets private home only before exec.
+                let monitorEnv=ProcessInfo.processInfo.environment.filter{!$0.key.hasPrefix("DYLD_") && !$0.key.hasPrefix("MTL_")}
+                let monitorLog=path(sessionDir,"monitor.log")
+                try Data().write(to:monitorLog,options:.withoutOverwriting)
+                let monitorHandle=try FileHandle(forWritingTo:monitorLog)
+                let running=try process(helper.path,["--session-monitor",request.path],env:monitorEnv,output:monitorHandle)
+                try monitorHandle.close()
+                try handle.close()
+                return (p,RunningTrial(process:running,lease:lease,gameModeSession:true,sessionDiagnostics:monitorLog),log,renderer,displaySession)
+            }
             let gameEnv=playGameEnvironment(env,profile:choice,showMetalHUD:showMetalHUD)
             let process=try process("/usr/bin/sandbox-exec",["-f",policy.path]+command,env:gameEnv,working:app.deletingLastPathComponent(),output:handle)
             try handle.close()
-            return (p,RunningTrial(process:process,lease:lease),log,renderer)
+            return (p,RunningTrial(process:process,lease:lease),log,renderer,displaySession)
         } catch {
-            try? handle.close();try? renderer.settle();throw error
+            try? handle.close();try? renderer.settle();try? displaySession.settle();throw error
         }
     }
 }
